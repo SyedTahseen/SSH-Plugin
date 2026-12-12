@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val pluginVersion: String =
+    Regex(""""version"\s*:\s*"([^"]+)"""").find(rootProject.file("manifest.json").readText())?.groupValues?.get(1)
+        ?: error("manifest.json has no version")
+
+val pluginVersionCode: Int =
+    pluginVersion.split(".", "-", "+").take(3).map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        .let { (it.getOrElse(0) { 0 } * 10000) + (it.getOrElse(1) { 0 } * 100) + it.getOrElse(2) { 0 } }
+
 android {
     namespace = "com.rk.sshmanager"
     compileSdk = 37
@@ -11,8 +19,8 @@ android {
         applicationId = "com.rk.sshmanager"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.4.1"
+        versionCode = pluginVersionCode
+        versionName = pluginVersion
     }
 
     buildFeatures { compose = true }
