@@ -1,8 +1,8 @@
 package com.rk.sshmanager
 
 import android.app.Activity
-import android.widget.Toast
 import com.rk.extension.ExtensionContext
+import com.rk.utils.toast
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.delay
@@ -26,7 +26,7 @@ object SshLauncher {
             }
             .onFailure {
                 context.logError("Could not start SSH for ${server.name}: ${it.message}")
-                Toast.makeText(activity, "Could not start SSH: ${it.message}", Toast.LENGTH_LONG).show()
+                toast("Could not start SSH: ${it.message}")
             }
             .isSuccess
 
@@ -70,7 +70,7 @@ object SshLauncher {
         file.setWritable(false, false)
         file.setReadable(true, true)
         file.setWritable(true, true)
-        file.writeText(keyText.replace("\r\n", "\n").replace('\r', '\n').trim() + "\n")
+        file.writeText(KeyFiles.normalize(keyText))
 
         context.scope.launch {
             delay(STAGED_KEY_TTL_MS)

@@ -5,7 +5,10 @@ import com.rk.file.sandboxHomeDir
 import java.io.File
 
 object KeyFiles {
-    private const val MAX_KEY_BYTES = 64 * 1024
+    const val MAX_KEY_BYTES = 64 * 1024
+
+    /** Line endings and surrounding blanks differ between key files, and OpenSSH and JSch both want a clean block. */
+    fun normalize(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n').trim() + "\n"
 
     fun read(path: String): String? {
         if (path.isBlank()) return null

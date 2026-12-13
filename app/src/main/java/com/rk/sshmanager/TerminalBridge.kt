@@ -9,13 +9,13 @@ import android.content.ServiceConnection
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.widget.Toast
 import com.rk.TerminalLauncher
 import com.rk.activities.terminal.Terminal
 import com.rk.exec.TerminalCommand
 import com.rk.exec.pendingCommand
 import com.rk.terminal.SessionService
 import com.rk.terminal.changeSession
+import com.rk.utils.toast
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal object TerminalBridge {
@@ -29,7 +29,7 @@ internal object TerminalBridge {
         env: () -> Array<String>,
     ) {
         if (TerminalLauncher.handler == null) {
-            toast(activity, "The terminal is not available in this build of Xed-Editor.")
+            toast("The terminal is not available in this build of Xed-Editor.")
             return
         }
 
@@ -46,6 +46,13 @@ internal object TerminalBridge {
     fun runningSessions(context: Context, sessionIds: List<String>, block: (Set<String>) -> Unit) {
         withRunningBinder(context.applicationContext) { binder ->
             block(sessionIds.filter { binder?.getSession(it)?.isRunning == true }.toSet())
+        }
+    }
+
+    /** Ends the terminal session, which closes its SSH connection. Does nothing when it is not running. */
+    fun terminate(context: Context, sessionId: String) {
+        withRunningBinder(context.applicationContext) { binder ->
+            if (binder?.getSession(sessionId) != null) binder.terminateSession(sessionId)
         }
     }
 
@@ -87,7 +94,7 @@ internal object TerminalBridge {
         if (binder.getSession(sessionId) == null) {
             pendingCommand = null
             staleId?.let { binder.renameSession(it, sessionId) }
-            toast(activity, "The terminal is not ready yet. Open it once and try again.")
+            toast("The terminal is not ready yet. Open it once and try again.")
             return
         }
 
@@ -132,7 +139,7 @@ internal object TerminalBridge {
                     )
                 }
             } catch (t: Throwable) {
-                toast(activity, "Could not open the terminal: ${t.message}")
+                toast("Could not open the terminal: ${t.message}")
             }
         }
     }
@@ -191,10 +198,6 @@ internal object TerminalBridge {
 
     private fun bringToFront(activity: Activity) {
         runCatching { activity.startActivity(Intent(activity, Terminal::class.java)) }
-            .onFailure { toast(activity, "Could not open the terminal: ${it.message}") }
-    }
-
-    private fun toast(context: Context, message: String) {
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            .onFailure { toast("Could not open the terminal: ${it.message}") }
     }
 }

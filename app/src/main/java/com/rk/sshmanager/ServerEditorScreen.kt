@@ -2,35 +2,21 @@ package com.rk.sshmanager
 
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,19 +31,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.rk.components.compose.preferences.base.PreferenceGroup
+import com.rk.components.compose.preferences.base.PreferenceLayout
 import com.rk.extension.ExtensionContext
-import com.rk.extension.api.ExtensionScreen
 import com.rk.theme.XedTheme
+import com.rk.utils.toast
 import java.util.UUID
 
-class ServerEditorScreen(private val context: ExtensionContext, private val serverId: String?) : ExtensionScreen() {
+class ServerEditorScreen(private val context: ExtensionContext, private val serverId: String?) : SshScreen() {
 
     private var keyPicker: ActivityResultLauncher<Array<String>>? = null
 
     private var importedKey by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        host.enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
 
         keyPicker =
             registerForActivityResult(
@@ -65,27 +53,26 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
                 ActivityResultCallback<Uri?> { uri -> if (uri != null) importKey(uri) },
             )
 
-        setContent { XedTheme { Surface(modifier = Modifier.fillMaxSize()) { Form() } } }
+        setContent { XedTheme { Form() } }
     }
 
     private fun importKey(uri: Uri) {
         runCatching {
                 val bytes =
                     host.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Could not open the file")
-                require(bytes.size <= MAX_KEY_BYTES) { "That file is too large to be a private key" }
+                require(bytes.size <= KeyFiles.MAX_KEY_BYTES) { "That file is too large to be a private key" }
                 String(bytes, Charsets.UTF_8)
             }
             .onSuccess { text ->
                 if ("PRIVATE KEY" in text) {
                     importedKey = text
                 } else {
-                    Toast.makeText(host, "That does not look like a private key", Toast.LENGTH_LONG).show()
+                    toast("That does not look like a private key")
                 }
             }
-            .onFailure { Toast.makeText(host, it.message ?: "Could not read the file", Toast.LENGTH_LONG).show() }
+            .onFailure { toast(it.message ?: "Could not read the file") }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun Form() {
         val existing = remember { serverId?.let { ServerStore.get(it) } }
@@ -117,13 +104,13 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
 
             error =
                 when {
-                    trimmedName.isEmpty() -> "Give the server a name."
+                    trimmedName.isEmpty() -> S.nameEmpty
                     ServerStore.nameTaken(trimmedName, existing?.id) -> "Another server already uses that name."
-                    trimmedHost.isEmpty() -> "Enter a host name or IP address."
-                    trimmedHost.any { it.isWhitespace() } || trimmedHost.startsWith("-") -> "That host is not valid."
-                    portNumber == null || portNumber !in 1..65535 -> "Port must be between 1 and 65535."
+                    trimmedHost.isEmpty() -> S.invalidAddress
+                    trimmedHost.any { it.isWhitespace() } || trimmedHost.startsWith("-") -> S.invalidAddress
+                    portNumber == null || portNumber !in 1..65535 -> S.invalidPort
                     trimmedUser.isEmpty() -> "Enter a user name."
-                    trimmedUser.any { it.isWhitespace() } || trimmedUser.startsWith("-") -> "That user name is not valid."
+                    trimmedUser.any { it.isWhitespace() } || trimmedUser.startsWith("-") -> S.invalidCharacters
                     auth == AuthType.KEY && keyText.isBlank() && keyPath.isBlank() ->
                         "Import or paste a private key, or give the path of one."
                     auth == AuthType.KEY && keyText.isNotBlank() && "PRIVATE KEY" !in keyText ->
@@ -151,89 +138,94 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
                 .onFailure { error = "Could not save: ${it.message}" }
         }
 
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text(if (existing == null) "Add server" else "Edit server") },
-                    navigationIcon = {
-                        IconButton(onClick = { finish() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                    actions = { TextButton(onClick = { save() }) { Text("Save") } },
-                )
+        PreferenceLayout(
+            label = if (existing == null) "Add server" else "Edit server",
+            actions = { TextButton(onClick = { save() }) { Text(S.save) } },
+        ) {
+            PreferenceGroup(heading = "Server") {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Field(name, { name = it }, S.name, placeholder = "My VPS", capitalize = true)
+                    Field(hostName, { hostName = it }, "Host", placeholder = "example.com or 192.168.1.10", uri = true)
+                    Field(port, { port = it }, HostRes.string("port_number", "Port"), number = true)
+                    Field(username, { username = it }, S.username, placeholder = "root")
+                }
             }
-        ) { padding ->
-            Column(
-                modifier =
-                    Modifier.padding(padding)
-                        .imePadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Field(name, { name = it }, "Name", placeholder = "My VPS", capitalize = true)
-                Field(hostName, { hostName = it }, "Host", placeholder = "example.com or 192.168.1.10", uri = true)
-                Field(port, { port = it }, "Port", number = true)
-                Field(username, { username = it }, "User", placeholder = "root")
 
-                Text("Authentication", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = auth == AuthType.PASSWORD,
-                        onClick = { auth = AuthType.PASSWORD },
-                        label = { Text("Password") },
-                    )
-                    FilterChip(
-                        selected = auth == AuthType.KEY,
-                        onClick = { auth = AuthType.KEY },
-                        label = { Text("Private key") },
-                    )
-                }
-
-                if (auth == AuthType.PASSWORD) {
-                    SecretField(
-                        value = password,
-                        onChange = { password = it },
-                        label = "Password",
-                        supporting = "Leave empty to be asked every time you connect.",
-                        visible = showSecrets,
-                        onToggle = { showSecrets = !showSecrets },
-                    )
-                } else {
-                    OutlinedButton(onClick = { keyPicker?.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Import key file")
+            PreferenceGroup(heading = "Authentication") {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = auth == AuthType.PASSWORD,
+                            onClick = { auth = AuthType.PASSWORD },
+                            label = { Text(S.password) },
+                        )
+                        FilterChip(
+                            selected = auth == AuthType.KEY,
+                            onClick = { auth = AuthType.KEY },
+                            label = { Text("Private key") },
+                        )
                     }
-                    OutlinedTextField(
-                        value = keyText,
-                        onValueChange = { keyText = it },
-                        label = { Text("Private key") },
-                        placeholder = { Text("-----BEGIN OPENSSH PRIVATE KEY-----") },
-                        supportingText = { Text("Import a file or paste it here. Stored encrypted on this device.") },
-                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        minLines = 4,
-                        maxLines = 8,
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Field(
-                        keyPath,
-                        { keyPath = it },
-                        "…or path of a key inside the terminal",
-                        placeholder = "~/.ssh/id_ed25519",
-                        enabled = keyText.isBlank(),
-                    )
-                    SecretField(
-                        value = passphrase,
-                        onChange = { passphrase = it },
-                        label = "Key passphrase (optional)",
-                        supporting = null,
-                        visible = showSecrets,
-                        onToggle = { showSecrets = !showSecrets },
-                    )
-                }
 
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                    if (auth == AuthType.PASSWORD) {
+                        SecretField(
+                            value = password,
+                            onChange = { password = it },
+                            label = S.password,
+                            supporting = "Leave empty to be asked every time you connect.",
+                            visible = showSecrets,
+                            onToggle = { showSecrets = !showSecrets },
+                        )
+                    } else {
+                        OutlinedButton(
+                            onClick = { keyPicker?.launch(arrayOf("*/*")) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Import key file")
+                        }
+                        OutlinedTextField(
+                            value = keyText,
+                            onValueChange = { keyText = it },
+                            label = { Text("Private key") },
+                            placeholder = { Text("-----BEGIN OPENSSH PRIVATE KEY-----") },
+                            supportingText = { Text("Import a file or paste it here. It is saved with your other server details in Xed's settings.") },
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            minLines = 4,
+                            maxLines = 8,
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Field(
+                            keyPath,
+                            { keyPath = it },
+                            "…or path of a key inside the terminal",
+                            placeholder = "~/.ssh/id_ed25519",
+                            enabled = keyText.isBlank(),
+                        )
+                        SecretField(
+                            value = passphrase,
+                            onChange = { passphrase = it },
+                            label = "Key passphrase (optional)",
+                            supporting = null,
+                            visible = showSecrets,
+                            onToggle = { showSecrets = !showSecrets },
+                        )
+                    }
+                }
+            }
+
+            error?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                )
             }
         }
     }
@@ -295,9 +287,5 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
             trailingIcon = { TextButton(onClick = onToggle) { Text(if (visible) "Hide" else "Show") } },
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-
-    private companion object {
-        const val MAX_KEY_BYTES = 64 * 1024
     }
 }

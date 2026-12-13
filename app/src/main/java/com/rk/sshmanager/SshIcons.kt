@@ -4,9 +4,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
+/** Fallbacks for Xed's own `server` and `folder` drawables (see HostUi.kt). */
 object SshIcons {
     val Server: ImageVector by lazy {
         ImageVector.Builder(
@@ -42,4 +44,19 @@ object SshIcons {
             }
             .build()
     }
+
+    val Folder: ImageVector by lazy {
+        icon("SshFolder", "M10,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z")
+    }
+
+    private fun icon(name: String, data: String): ImageVector =
+        ImageVector.Builder(
+                name = name,
+                defaultWidth = 24.dp,
+                defaultHeight = 24.dp,
+                viewportWidth = 24f,
+                viewportHeight = 24f,
+            )
+            .addPath(pathData = addPathNodes(data), fill = SolidColor(Color.Black))
+            .build()
 }
