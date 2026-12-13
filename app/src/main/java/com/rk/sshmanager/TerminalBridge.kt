@@ -33,7 +33,7 @@ internal object TerminalBridge {
             return
         }
 
-        val live = Terminal.instance?.takeIf { !it.isDestroyed && !it.isFinishing }
+        val live = liveTerminal()
         val liveBinder = live?.sessionBinder?.get()
 
         if (live != null && liveBinder != null) {
@@ -49,7 +49,6 @@ internal object TerminalBridge {
         }
     }
 
-    /** Ends the terminal session, which closes its SSH connection. Does nothing when it is not running. */
     fun terminate(context: Context, sessionId: String) {
         withRunningBinder(context.applicationContext) { binder ->
             if (binder?.getSession(sessionId) != null) binder.terminateSession(sessionId)
@@ -144,7 +143,15 @@ internal object TerminalBridge {
         }
     }
 
+    private fun liveTerminal(): Terminal? = Terminal.instance?.takeIf { !it.isDestroyed && !it.isFinishing }
+
     private fun withRunningBinder(context: Context, block: (SessionService.SessionBinder?) -> Unit) {
+        val live = liveTerminal()?.sessionBinder?.get()
+        if (live != null) {
+            block(live)
+            return
+        }
+
         if (!isSessionServiceRunning(context)) {
             block(null)
             return

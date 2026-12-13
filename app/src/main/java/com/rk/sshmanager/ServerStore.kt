@@ -12,8 +12,10 @@ object ServerStore {
     val servers = mutableStateListOf<SshServer>()
 
     private var settings: ExtensionSettings? = null
+    private var owner: ExtensionContext? = null
 
     fun init(context: ExtensionContext) {
+        owner = context
         settings = context.settings
         reload()
     }
@@ -30,6 +32,7 @@ object ServerStore {
             val complete = !lost && loaded.size == JSONArray(raw).length()
             if (complete && serialize(servers) != raw) persist(servers)
         }
+            .onFailure { owner?.logError("Could not load the saved servers: ${it.message}") }
     }
 
     private fun withKeyCopy(server: SshServer): SshServer {
@@ -40,6 +43,7 @@ object ServerStore {
     fun release() {
         servers.clear()
         settings = null
+        owner = null
     }
 
     fun get(id: String): SshServer? = servers.firstOrNull { it.id == id }

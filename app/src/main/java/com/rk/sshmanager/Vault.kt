@@ -6,11 +6,6 @@ import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * Reads secrets that older versions of this plugin stored encrypted with the Android Keystore. New data is no longer
- * encrypted this way, because a Keystore key cannot be restored from a Xed backup. [ServerStore] rewrites old entries
- * the first time it loads them.
- */
 internal object Vault {
     private const val KEYSTORE = "AndroidKeyStore"
     private const val ALIAS = "xed_ssh_manager_vault_v1"

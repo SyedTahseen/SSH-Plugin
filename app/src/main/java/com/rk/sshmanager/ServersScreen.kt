@@ -46,14 +46,12 @@ import com.rk.theme.XedTheme
 import kotlinx.coroutines.delay
 
 class ServersScreen(private val context: ExtensionContext) : SshScreen() {
-
     private var pendingDelete by mutableStateOf<SshServer?>(null)
 
     private var activeIds by mutableStateOf(emptySet<String>())
 
     private var sftpIds by mutableStateOf(emptySet<String>())
 
-    /** Closes the terminal connection and the SFTP connection of [server]. */
     private fun disconnect(server: SshServer) {
         TerminalBridge.terminate(context.appContext, server.sessionId)
         SftpSessions.disconnect(server.id)
@@ -116,7 +114,7 @@ class ServersScreen(private val context: ExtensionContext) : SshScreen() {
                 )
             } else {
                 PreferenceGroup { servers.forEach { server -> key(server.id) { ServerRow(server) } } }
-                // Keeps the last row clear of the floating button.
+
                 Spacer(Modifier.height(72.dp))
             }
         }

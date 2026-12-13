@@ -3,7 +3,6 @@ package com.rk.sshmanager
 import android.net.Uri
 import android.os.Bundle
 import android.text.format.DateFormat
-import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,9 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -54,9 +50,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipboardManager
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,12 +61,13 @@ import com.rk.components.StateScreen
 import com.rk.extension.ExtensionContext
 import com.rk.filetree.FileNameIcon
 import com.rk.theme.XedTheme
+import com.rk.utils.copyToClipboard
+import com.rk.utils.formatFileSize
 import com.rk.utils.toast
 import java.util.Date
 import kotlinx.coroutines.launch
 
 class SftpScreen(private val context: ExtensionContext, private val server: SshServer) : SshScreen() {
-
     private val session = SftpSessions.of(context, server)
 
     private lateinit var pickFiles: ActivityResultLauncher<Array<String>>
@@ -121,7 +118,6 @@ class SftpScreen(private val context: ExtensionContext, private val server: SshS
     }
 
     override fun onDestroy() {
-        // Transfers keep running in the background. Otherwise close the connection.
         if (session.transfers.isEmpty()) SftpSessions.close(session)
     }
 
@@ -137,7 +133,6 @@ class SftpScreen(private val context: ExtensionContext, private val server: SshS
         if (single != null && !single.isDirectory) createDownload.launch(single.name) else pickDownloadFolder.launch(null)
     }
 
-    /** Puts the selection on the clipboard for a later paste. */
     private fun stash(items: List<RemoteEntry>, cut: Boolean) {
         session.clipboard = Clipboard(items.map { it.path }, cut)
         session.selected = emptySet()
@@ -145,7 +140,7 @@ class SftpScreen(private val context: ExtensionContext, private val server: SshS
 
     private fun edit(entry: RemoteEntry) {
         lifecycleScope.launch {
-            runCatching { RemoteEditor.open(context, host, session, entry) }.onFailure { session.report(it) }
+            runCatching { RemoteEditor.open(context, host, session, entry) }.onFailure { session.reportOperation(it) }
         }
     }
 
@@ -160,7 +155,7 @@ class SftpScreen(private val context: ExtensionContext, private val server: SshS
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun Content() {
-        val entries = session.visibleEntries()
+        val entries = remember(session.entries, session.showHidden, session.sort) { session.visibleEntries() }
         val selecting = session.selected.isNotEmpty()
         val chosen = session.entries.filter { it.path in session.selected }
 
@@ -282,7 +277,7 @@ class SftpScreen(private val context: ExtensionContext, private val server: SshS
         val details =
             listOfNotNull(
                     if (entry.isLink) "link" else null,
-                    if (entry.isDirectory) null else Formatter.formatShortFileSize(host, entry.size),
+                    if (entry.isDirectory) null else formatFileSize(entry.size),
                     date,
                     entry.permissions.toString(8).padStart(3, '0'),
                 )
@@ -317,7 +312,6 @@ class SftpScreen(private val context: ExtensionContext, private val server: SshS
     @Composable
     private fun EntryMenu(entry: RemoteEntry) {
         var open by remember { mutableStateOf(false) }
-        val clipboard: ClipboardManager = LocalClipboardManager.current
 
         @Composable fun item(label: String, action: () -> Unit) = MenuItem(label, { open = false }, action = action)
 
@@ -344,7 +338,7 @@ class SftpScreen(private val context: ExtensionContext, private val server: SshS
                             else toast("Enter a value such as 644 or 755")
                         }
                 }
-                item("Copy path") { clipboard.setText(AnnotatedString(entry.path)) }
+                item("Copy path") { copyToClipboard(entry.path) }
                 item(S.delete) { pendingDelete = listOf(entry) }
             }
         }
@@ -372,7 +366,9 @@ class SftpScreen(private val context: ExtensionContext, private val server: SshS
                     pickUploadFolder.launch(null)
                 }
                 item("Go to path") {
-                    input = InputRequest(title = "Go to path", label = S.path, initial = session.path) { session.open(it.trim()) }
+                    input = InputRequest(title = "Go to path", label = S.path, initial = session.path) {
+                        session.open(it.trim(), mustBeFolder = true)
+                    }
                 }
                 item(S.showHidden + if (session.showHidden) "  ✓" else "") {
                     session.showHidden = !session.showHidden
@@ -471,7 +467,6 @@ class SftpScreen(private val context: ExtensionContext, private val server: SshS
                     dismissButton = { TextButton(onClick = cancel) { Text(S.cancel) } },
                 )
             } else {
-                // Xed's own input dialog, the same one its file tree uses for rename and new file.
                 SingleInputDialog(
                     title = request.title,
                     inputLabel = request.label,

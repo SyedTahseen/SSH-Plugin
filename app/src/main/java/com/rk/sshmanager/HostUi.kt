@@ -19,10 +19,6 @@ import com.rk.extension.AppResources
 import com.rk.extension.ExtensionContext
 import com.rk.icons.Icon as XedIconType
 
-/**
- * Looks up Xed-Editor's own strings and drawables by name, so the plugin follows the app's language, icon set and
- * wording. Every lookup has a fallback, so the plugin still works on a Xed build that renamed or removed a resource.
- */
 internal object HostRes {
     private var res: AppResources? = null
 
@@ -36,14 +32,12 @@ internal object HostRes {
 
     fun string(name: String, fallback: String): String = runCatching { res?.getString(name) }.getOrNull() ?: fallback
 
-    /** A host string that contains `%s` / `%d` placeholders. */
     fun format(name: String, fallback: String, vararg args: Any?): String =
         runCatching { String.format(string(name, fallback), *args) }.getOrElse { String.format(fallback, *args) }
 
     fun drawableId(name: String): Int? = runCatching { res?.getDrawableId(name) }.getOrNull()
 }
 
-/** Xed strings used by this plugin. Anything Xed does not have stays in the plugin as plain English. */
 internal object S {
     val cancel get() = HostRes.string("cancel", "Cancel")
     val ok get() = HostRes.string("ok", "OK")
@@ -57,6 +51,7 @@ internal object S {
     val close get() = HostRes.string("close", "Close")
     val reload get() = HostRes.string("refresh", "Reload")
     val retry get() = HostRes.string("retry", "Retry")
+    val discard get() = HostRes.string("discard", "Discard")
     val more get() = HostRes.string("more", "More")
     val name get() = HostRes.string("name", "Name")
     val path get() = HostRes.string("path", "Path")
@@ -86,7 +81,6 @@ internal object S {
         HostRes.format("ask_deletion_many", "Are you sure you want to permanently delete %d files?", count)
 }
 
-/** A Xed drawable by name, or [fallback] when this Xed build does not have it. */
 @Composable
 internal fun hostPainter(name: String, fallback: ImageVector): Painter {
     val id = HostRes.drawableId(name)
@@ -109,11 +103,9 @@ internal fun HostIcon(
     )
 }
 
-/** For command palette and toolbar entries. */
 internal fun hostCommandIcon(name: String, fallback: ImageVector): XedIconType =
     HostRes.drawableId(name)?.let { XedIconType.ResourceIcon(it) } ?: XedIconType.VectorIcon(fallback)
 
-/** The one confirmation dialog of this plugin. [destructive] colours the confirm button like a delete action. */
 @Composable
 internal fun ConfirmDialog(
     title: String,
@@ -143,7 +135,6 @@ internal fun ConfirmDialog(
     )
 }
 
-/** A Xed dropdown item that closes its menu before running [action]. */
 @Composable
 internal fun MenuItem(label: String, closeMenu: () -> Unit, icon: ImageVector? = null, action: () -> Unit) {
     XedDropdownMenuItem(

@@ -30,10 +30,7 @@ class AddSshServerCommand(private val ext: ExtensionContext) : GlobalCommand() {
 
     override fun isSupported() = terminalAvailable()
 
-    override fun execute(context: ActionContext) {
-        ServerStore.reload()
-        ext.startScreen(ServerEditorScreen(ext, serverId = null))
-    }
+    override fun execute(context: ActionContext) = ext.startScreen(ServerEditorScreen(ext, serverId = null))
 }
 
 class ConnectSshServerCommand(private val ext: ExtensionContext) : GlobalCommand() {

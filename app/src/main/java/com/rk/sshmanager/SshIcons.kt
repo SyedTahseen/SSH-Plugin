@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/** Fallbacks for Xed's own `server` and `folder` drawables (see HostUi.kt). */
 object SshIcons {
     val Server: ImageVector by lazy {
         ImageVector.Builder(

@@ -5,7 +5,6 @@ import com.rk.commands.CommandProvider
 import com.rk.commands.ToolbarConfiguration
 import com.rk.extension.ExtensionAPI
 import com.rk.extension.ExtensionContext
-import java.io.File
 
 class SshManagerPlugin(context: ExtensionContext) : ExtensionAPI(context) {
     private val serversCommand = SshServersCommand(context)
@@ -18,6 +17,7 @@ class SshManagerPlugin(context: ExtensionContext) : ExtensionAPI(context) {
         ServerStore.init(context)
         HostKeys.init(context.settings)
         RemoteEditor.start(context)
+        SshLauncher.deleteStaleKeys(context)
 
         CommandProvider.registerCommand(serversCommand)
         CommandProvider.registerCommand(addCommand)
@@ -42,7 +42,7 @@ class SshManagerPlugin(context: ExtensionContext) : ExtensionAPI(context) {
 
     override fun onUninstalled() {
         RemoteEditor.forgetAll(context)
-        File(context.appContext.cacheDir, "ssh-manager").deleteRecursively()
+        SshLauncher.cacheDir(context).deleteRecursively()
     }
 
     @Composable

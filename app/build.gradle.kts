@@ -25,7 +25,6 @@ android {
 
     buildFeatures { compose = true }
 
-    // The SSH libraries ship duplicate metadata and unused data files.
     packaging { resources.excludes += listOf("META-INF/versions/**", "org/bouncycastle/**") }
 
     buildTypes {
@@ -47,7 +46,6 @@ android {
 dependencies {
     compileOnly(files("libs/sdk.jar"))
 
-    // SFTP. These are packed into the plugin, unlike the host-provided libraries below.
     implementation("com.github.mwiede:jsch:2.27.7")
     implementation("org.bouncycastle:bcprov-jdk18on:1.83")
 

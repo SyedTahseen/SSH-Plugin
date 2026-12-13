@@ -11,8 +11,9 @@ import kotlinx.coroutines.launch
 object SshLauncher {
     private const val SCRIPT_ASSET = "ssh_connect.sh"
     private const val STAGED_KEY_TTL_MS = 60_000L
+    private const val KEY_PREFIX = "key-"
 
-    fun connect(context: ExtensionContext, activity: Activity, server: SshServer): Boolean =
+    fun connect(context: ExtensionContext, activity: Activity, server: SshServer) {
         runCatching {
                 val script = context.assets.open(SCRIPT_ASSET).bufferedReader().use { it.readText() }
 
@@ -28,10 +29,18 @@ object SshLauncher {
                 context.logError("Could not start SSH for ${server.name}: ${it.message}")
                 toast("Could not start SSH: ${it.message}")
             }
-            .isSuccess
+    }
 
-    fun stateFile(context: ExtensionContext, server: SshServer): File =
-        File(context.appContext.cacheDir, "ssh-manager/active-${server.id}")
+    fun cacheDir(context: ExtensionContext): File = File(context.appContext.cacheDir, "ssh-manager")
+
+    fun stateFile(context: ExtensionContext, server: SshServer): File = File(cacheDir(context), "active-${server.id}")
+
+    fun deleteStaleKeys(context: ExtensionContext) {
+        val cutoff = System.currentTimeMillis() - STAGED_KEY_TTL_MS
+        cacheDir(context).listFiles()?.forEach {
+            if (it.name.startsWith(KEY_PREFIX) && it.lastModified() < cutoff) it.delete()
+        }
+    }
 
     private fun buildEnv(context: ExtensionContext, server: SshServer): Array<String> {
         val env = mutableListOf<String>()
@@ -62,8 +71,8 @@ object SshLauncher {
     }
 
     private fun stageKey(context: ExtensionContext, keyText: String): File {
-        val dir = File(context.appContext.cacheDir, "ssh-manager").apply { mkdirs() }
-        val file = File(dir, "key-${UUID.randomUUID()}")
+        val dir = cacheDir(context).apply { mkdirs() }
+        val file = File(dir, "$KEY_PREFIX${UUID.randomUUID()}")
 
         file.createNewFile()
         file.setReadable(false, false)

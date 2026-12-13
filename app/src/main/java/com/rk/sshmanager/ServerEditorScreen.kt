@@ -22,7 +22,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -39,13 +38,13 @@ import com.rk.utils.toast
 import java.util.UUID
 
 class ServerEditorScreen(private val context: ExtensionContext, private val serverId: String?) : SshScreen() {
-
     private var keyPicker: ActivityResultLauncher<Array<String>>? = null
 
     private var importedKey by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ServerStore.reload()
 
         keyPicker =
             registerForActivityResult(
@@ -77,17 +76,17 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
     private fun Form() {
         val existing = remember { serverId?.let { ServerStore.get(it) } }
 
-        var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
-        var hostName by rememberSaveable { mutableStateOf(existing?.host ?: "") }
-        var port by rememberSaveable { mutableStateOf((existing?.port ?: 22).toString()) }
-        var username by rememberSaveable { mutableStateOf(existing?.username ?: "") }
-        var auth by rememberSaveable { mutableStateOf(existing?.auth ?: AuthType.PASSWORD) }
-        var password by rememberSaveable { mutableStateOf(existing?.password ?: "") }
-        var keyText by rememberSaveable { mutableStateOf(existing?.keyText ?: "") }
-        var keyPath by rememberSaveable { mutableStateOf(existing?.keyPath ?: "") }
-        var passphrase by rememberSaveable { mutableStateOf(existing?.passphrase ?: "") }
-        var showSecrets by rememberSaveable { mutableStateOf(false) }
-        var error by rememberSaveable { mutableStateOf<String?>(null) }
+        var name by remember { mutableStateOf(existing?.name ?: "") }
+        var hostName by remember { mutableStateOf(existing?.host ?: "") }
+        var port by remember { mutableStateOf((existing?.port ?: 22).toString()) }
+        var username by remember { mutableStateOf(existing?.username ?: "") }
+        var auth by remember { mutableStateOf(existing?.auth ?: AuthType.PASSWORD) }
+        var password by remember { mutableStateOf(existing?.password ?: "") }
+        var keyText by remember { mutableStateOf(existing?.keyText ?: "") }
+        var keyPath by remember { mutableStateOf(existing?.keyPath ?: "") }
+        var passphrase by remember { mutableStateOf(existing?.passphrase ?: "") }
+        var showSecrets by remember { mutableStateOf(false) }
+        var error by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(importedKey) {
             importedKey?.let {
@@ -107,7 +106,8 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
                     trimmedName.isEmpty() -> S.nameEmpty
                     ServerStore.nameTaken(trimmedName, existing?.id) -> "Another server already uses that name."
                     trimmedHost.isEmpty() -> S.invalidAddress
-                    trimmedHost.any { it.isWhitespace() } || trimmedHost.startsWith("-") -> S.invalidAddress
+                    trimmedHost.any { it.isWhitespace() || it == '@' } || trimmedHost.startsWith("-") ->
+                        S.invalidAddress
                     portNumber == null || portNumber !in 1..65535 -> S.invalidPort
                     trimmedUser.isEmpty() -> "Enter a user name."
                     trimmedUser.any { it.isWhitespace() } || trimmedUser.startsWith("-") -> S.invalidCharacters

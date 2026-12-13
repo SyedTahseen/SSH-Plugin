@@ -8,10 +8,8 @@ import java.security.MessageDigest
 import java.util.Base64
 import org.json.JSONObject
 
-/** A server key that the user has not trusted yet. */
 data class SeenHostKey(val host: String, val key: String, val fingerprint: String, val changed: Boolean)
 
-/** Trust-on-first-use store for SFTP host keys. */
 object HostKeys {
     private const val KEY = "sftp_host_keys_v1"
 
@@ -36,7 +34,6 @@ object HostKeys {
         store.putString(KEY, all().put(seen.host, seen.key).toString())
     }
 
-    /** One repository per connection attempt, so [rejected] always belongs to that attempt. */
     class Repository : HostKeyRepository {
         var rejected: SeenHostKey? = null
             private set

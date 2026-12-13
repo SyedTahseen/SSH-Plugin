@@ -24,21 +24,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-enum class SortOrder(val label: String) {
-    NAME("name"),
-    SIZE("size"),
-    DATE("date"),
+enum class SortOrder {
+    NAME,
+    SIZE,
+    DATE,
 }
 
 data class Clipboard(val paths: List<String>, val cut: Boolean)
 
-/** A file or folder picked on the phone. */
 data class LocalItem(val uri: Uri, val name: String, val isDirectory: Boolean, val tree: Uri? = null)
 
-/**
- * One upload, download or delete. It is a Xed [BaseTask], so it also shows in Xed's floating task view while the SFTP
- * screen is closed. Stopping the task cancels the transfer.
- */
 class Transfer(val title: String) :
     BaseTask(id = "ssh-transfer-${UUID.randomUUID()}", label = title, icon = { HostIcon("folder", SshIcons.Folder) }) {
     var detail: String
@@ -58,9 +53,9 @@ class Transfer(val title: String) :
 
     override fun stop() {
         cancelled = true
+        super.stop()
     }
 
-    /** Xed shows [progress] as a bar, or as a spinner while it is null. */
     private fun updateProgress() {
         progress = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
     }
@@ -94,7 +89,6 @@ class Transfer(val title: String) :
         }
 }
 
-/** Browser state for one server. It outlives the screen, so reopening returns to the same folder. */
 class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
     var path by mutableStateOf("")
     var home = "/"
@@ -109,7 +103,6 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
     var error by mutableStateOf<String?>(null)
         private set
 
-    /** Set when the user must type a secret or confirm a host key before continuing. */
     var secretPrompt by mutableStateOf<NeedSecret?>(null)
     var hostPrompt by mutableStateOf<UntrustedHost?>(null)
 
@@ -133,8 +126,7 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
             .sortedWith(compareByDescending<RemoteEntry> { it.isDirectory }.then(order))
     }
 
-    /** Loads [target], or the current folder. The current folder stays on screen if this fails. */
-    fun open(target: String = path) {
+    fun open(target: String = path, mustBeFolder: Boolean = false) {
         busy = true
         error = null
         ext.scope.launch(Dispatchers.Main) {
@@ -142,7 +134,8 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
                 val (resolved, listed) =
                     client.browse { sftp ->
                         home = sftp.home
-                        val dir = target.ifEmpty { home }
+                        val dir = absolutePath(target, home)
+                        if (mustBeFolder && !sftp.stat(literal(dir)).isDir) error("\"$dir\" is not a folder")
                         dir to sftp.entries(dir)
                     }
                 if (resolved != path) selected = emptySet()
@@ -163,7 +156,10 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
         when (t) {
             is NeedSecret -> secretPrompt = t
             is UntrustedHost -> hostPrompt = t
-            else -> error = t.message ?: t.javaClass.simpleName
+            else -> {
+                ext.logError("SFTP error on ${client.server.name}: ${t.message}")
+                error = t.message ?: t.javaClass.simpleName
+            }
         }
     }
 
@@ -172,11 +168,17 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
         ext.scope.launch(Dispatchers.Main) {
             val failure = runCatching { block() }.exceptionOrNull()
             open()
-            when (failure) {
-                null -> Unit
-                is NeedSecret,
-                is UntrustedHost -> report(failure)
-                else -> toast(failure.message ?: "Operation failed")
+            if (failure != null) reportOperation(failure)
+        }
+    }
+
+    fun reportOperation(t: Throwable) {
+        when (t) {
+            is NeedSecret,
+            is UntrustedHost -> report(t)
+            else -> {
+                ext.logError("SFTP operation on ${client.server.name} failed: ${t.message}")
+                toast(t.message ?: "Operation failed")
             }
         }
     }
@@ -189,7 +191,7 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
         client.browse {
             val target = joinPath(path, name)
             it.requireFree(target)
-            it.mkdir(target) // JSch does not unescape mkdir paths.
+            it.mkdir(target)
         }
     }
 
@@ -253,11 +255,9 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
             }
         }
 
-    /** Saves one file to the document the user created. */
     fun download(entry: RemoteEntry, destination: Uri) =
         transfer("Downloading ${entry.name}") { sftp, job -> save(sftp, job, entry, destination) }
 
-    /** Saves files and folders into the folder the user picked. */
     fun downloadInto(targets: List<RemoteEntry>, tree: Uri) =
         transfer("Downloading ${describe(targets.map { it.name })}") { sftp, job ->
             val resolver = ext.appContext.contentResolver
@@ -266,7 +266,7 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
 
             fun copy(entry: RemoteEntry, parent: Uri) {
                 job.checkCancelled()
-                // Following folder links could loop forever.
+
                 if (entry.isDirectory && entry.isLink) {
                     skipped++
                     return
@@ -297,7 +297,6 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
             job.checkCancelled()
             complete = true
         } finally {
-            // Do not leave a partial file that looks finished.
             if (!complete) runCatching { DocumentsContract.deleteDocument(resolver, destination) }
         }
     }
@@ -313,6 +312,9 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
                 val existing = sftp.attributes(target)
                 if (item.isDirectory) {
                     if (existing == null) sftp.mkdir(target)
+                    else if (!existing.isDir && !existing.isLink) {
+                        error("\"${item.name}\" already exists and is not a folder")
+                    }
                     resolver.children(item).forEach { send(it, target) }
                     return
                 }
@@ -333,7 +335,6 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
             items.forEach { send(it, dir) }
         }
 
-    /** An InputStream upload has no known length, so supply it for the progress bar. */
     private fun SftpProgressMonitor.sized(size: Long): SftpProgressMonitor {
         val inner = this
         return object : SftpProgressMonitor by inner {
@@ -367,9 +368,11 @@ class SftpSession(private val ext: ExtensionContext, val client: SftpClient) {
             job.finish()
             job.dismiss()
             open()
+            if (failure != null && !job.cancelled) ext.logError("$title failed: ${failure?.message}")
+
             val message =
                 when {
-                    job.cancelled -> "Cancelled: $title"
+                    job.cancelled -> "Stopped: $title"
                     failure != null -> "$title failed: ${failure?.message}"
                     else -> "Done: $title"
                 }
@@ -392,7 +395,6 @@ object SftpSessions {
 
     fun has(serverId: String): Boolean = serverId in sessions
 
-    /** Cancels running transfers and closes the connection. */
     fun disconnect(serverId: String) {
         sessions[serverId]?.transfers?.toList()?.forEach { it.stop() }
         remove(serverId)
@@ -413,7 +415,6 @@ object SftpSessions {
         sessions.clear()
     }
 
-    /** Disconnect off the main thread. A plain thread still runs while the plugin scope shuts down. */
     fun close(session: SftpSession) {
         kotlin.concurrent.thread { runCatching { session.client.disconnect() } }
     }

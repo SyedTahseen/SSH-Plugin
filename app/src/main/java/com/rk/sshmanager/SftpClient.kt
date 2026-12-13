@@ -28,34 +28,21 @@ class NeedSecret(val passphrase: Boolean, val wrong: Boolean) :
 
 class UntrustedHost(val seen: SeenHostKey) : Exception("The server's host key is not trusted")
 
-/** JSch expands * and ? in most remote paths. Escape them so a file named "*" stays one file. */
-fun literal(path: String): String = path.replace("\\", "\\\\").replace("*", "\\*").replace("?", "\\?")
-
-fun joinPath(dir: String, name: String): String = if (dir.endsWith("/")) "$dir$name" else "$dir/$name"
-
-fun parentPath(path: String): String = path.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" }
-
-/** Rejects names that could escape the folder they are written into. */
-fun isSafeName(name: String): Boolean = name.isNotEmpty() && name != "." && name != ".." && '/' !in name
-
 private fun shellQuote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
 class SftpClient(val server: SshServer) {
-    /** Password or passphrase typed by the user. Kept in memory only. */
     @Volatile var typedSecret: String? = null
 
     private var session: Session? = null
     private var channel: ChannelSftp? = null
     private val mutex = Mutex()
 
-    /** Runs [block] on the shared browsing channel. */
     suspend fun <T> browse(block: (ChannelSftp) -> T): T = mutex.withLock {
         withContext(Dispatchers.IO) {
             val current = channel?.takeIf { it.isConnected && !it.isClosed } ?: openChannel().also { channel = it }
             try {
                 block(current)
             } catch (e: SftpException) {
-                // Anything but an ordinary file error may mean the channel is broken, so reopen it next time.
                 if (e.id != ChannelSftp.SSH_FX_NO_SUCH_FILE && e.id != ChannelSftp.SSH_FX_PERMISSION_DENIED) {
                     current.disconnect()
                 }
@@ -64,7 +51,6 @@ class SftpClient(val server: SshServer) {
         }
     }
 
-    /** A separate channel, so long transfers do not block browsing. The caller disconnects it. */
     fun openChannel(): ChannelSftp {
         val sftp = connectedSession().openChannel("sftp") as ChannelSftp
         sftp.connect(TIMEOUT_MS)
@@ -133,7 +119,6 @@ class SftpClient(val server: SshServer) {
         jsch.addIdentity(server.name, bytes, null, passphrase?.toByteArray())
     }
 
-    /** SFTP has no copy operation, so this runs `cp` on the server. */
     suspend fun copy(source: String, target: String) =
         withContext(Dispatchers.IO) {
             val exec = connectedSession().openChannel("exec") as ChannelExec
@@ -166,7 +151,6 @@ class SftpClient(val server: SshServer) {
         private const val TIMEOUT_MS = 15_000
 
         init {
-            // Android lacks these algorithms in its own crypto APIs, so use Bouncy Castle.
             JSch.setConfig("ssh-ed25519", "com.jcraft.jsch.bc.SignatureEd25519")
             JSch.setConfig("ssh-ed448", "com.jcraft.jsch.bc.SignatureEd448")
             JSch.setConfig("keypairgen.eddsa", "com.jcraft.jsch.bc.KeyPairGenEdDSA")
@@ -187,7 +171,7 @@ fun ChannelSftp.entries(dir: String): List<RemoteEntry> {
     )
     return found.map { (name, attrs) ->
         val path = joinPath(dir, name)
-        // A link needs a second request to learn whether it points to a folder.
+
         val target = if (attrs.isLink) runCatching { stat(literal(path)) }.getOrNull() else attrs
         RemoteEntry(
             name = name,
@@ -201,7 +185,6 @@ fun ChannelSftp.entries(dir: String): List<RemoteEntry> {
     }
 }
 
-/** Returns null only when nothing exists at [path]. */
 fun ChannelSftp.attributes(path: String): SftpATTRS? =
     try {
         lstat(literal(path))
@@ -210,7 +193,6 @@ fun ChannelSftp.attributes(path: String): SftpATTRS? =
         null
     }
 
-/** Deletes a file or a whole folder. Links are removed, never followed. */
 fun ChannelSftp.deleteTree(path: String, checkCancelled: () -> Unit) {
     checkCancelled()
     val attrs = lstat(literal(path))

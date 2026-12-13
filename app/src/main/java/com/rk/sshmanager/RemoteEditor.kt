@@ -7,6 +7,8 @@ import com.rk.events.EditorTabEvent
 import com.rk.events.EventSubscription
 import com.rk.events.Events
 import com.rk.extension.ExtensionContext
+import com.rk.file.BuiltinFileType
+import com.rk.file.FileTypeManager
 import com.rk.file.FileWrapper
 import com.rk.utils.dialog
 import com.rk.utils.toast
@@ -20,13 +22,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/**
- * Edits server files in Xed's editor. A file is downloaded to edit/<serverId>/files/<remote path> and uploaded again
- * when saved. The server and remote path come from the local path, so restored tabs keep working after a restart.
- */
 object RemoteEditor {
     private const val MAX_EDIT_BYTES = 5L * 1024 * 1024
-    private val IMAGES = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
 
     private var subscription: EventSubscription? = null
     private val uploadLock = Mutex()
@@ -36,7 +33,6 @@ object RemoteEditor {
     private fun localFile(ext: ExtensionContext, serverId: String, path: String) =
         File(root(ext), "$serverId/files/${path.trimStart('/')}")
 
-    /** Remembers what the server file looked like at the last sync. */
     private fun metaFile(ext: ExtensionContext, serverId: String, path: String) =
         File(root(ext), "$serverId/meta/${path.trimStart('/')}")
 
@@ -63,7 +59,6 @@ object RemoteEditor {
         File(root(ext), serverId).deleteRecursively()
     }
 
-    /** Removes every downloaded copy. The plugin keeps them outside its own folder, so Xed will not clean them up. */
     fun forgetAll(ext: ExtensionContext) {
         root(ext).deleteRecursively()
     }
@@ -87,7 +82,7 @@ object RemoteEditor {
                     "Changes not uploaded",
                     "Your copy of ${entry.name} has changes that are not on the server.",
                     yes = "Keep my copy",
-                    no = "Discard",
+                    no = S.discard,
                 )
 
         if (!keepLocal) {
@@ -96,7 +91,9 @@ object RemoteEditor {
                 val temp = File.createTempFile("download", null, ext.appContext.cacheDir)
                 try {
                     temp.outputStream().use { sftp.get(literal(entry.path), it) }
-                    val image = entry.name.substringAfterLast('.').lowercase() in IMAGES
+
+                    val image =
+                        FileTypeManager.fromExtension(entry.name.substringAfterLast('.', "")) == BuiltinFileType.IMAGE
                     if (!image && temp.inputStream().use { isBinary(it.readNBytesCompat(8000)) }) {
                         error("This looks like a binary file. Download it instead.")
                     }
@@ -200,10 +197,9 @@ object RemoteEditor {
         return !utf16 && head.any { it == 0.toByte() }
     }
 
-    /** Uses Xed's own dialog so it matches the rest of the app. */
     private suspend fun confirm(activity: Activity, title: String, message: String, yes: String, no: String): Boolean =
         suspendCancellableCoroutine { continuation ->
-            // Xed only toasts the message when the activity is going away, so nobody could answer.
+
             if (activity.isFinishing || activity.isDestroyed) {
                 continuation.resume(false)
                 return@suspendCancellableCoroutine
