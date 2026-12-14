@@ -25,7 +25,26 @@ android {
 
     buildFeatures { compose = true }
 
-    packaging { resources.excludes += listOf("META-INF/versions/**", "org/bouncycastle/**") }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        resources.excludes += listOf(
+            "META-INF/versions/**",
+            "META-INF/*.version",
+            "META-INF/LICENSE*",
+            "META-INF/NOTICE*",
+            "META-INF/DEPENDENCIES",
+            "META-INF/AL2.0",
+            "META-INF/LGPL2.1",
+            "META-INF/proguard/**",
+            "DebugProbesKt.bin",
+            "kotlin-tooling-metadata.json",
+            "org/bouncycastle/**",
+        )
+    }
 
     buildTypes {
         release {
@@ -40,8 +59,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    kotlin { jvmToolchain(21) }
 }
+
+kotlin { jvmToolchain(21) }
 
 dependencies {
     compileOnly(files("libs/sdk.jar"))
