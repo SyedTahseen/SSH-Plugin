@@ -21,6 +21,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.mohamedrejeb.compose.dnd.reorder.ReorderContainer
+import com.mohamedrejeb.compose.dnd.reorder.ReorderableItem
+import com.mohamedrejeb.compose.dnd.reorder.rememberReorderState
 import com.rk.components.InfoBlock
 import com.rk.components.compose.preferences.base.PreferenceGroup
 import com.rk.components.compose.preferences.base.PreferenceLayout
@@ -79,6 +83,11 @@ class ServersScreen(private val context: ExtensionContext) : SshScreen() {
 
     override fun onResume() = ServerStore.reload()
 
+    private fun move(id: String, targetId: String) {
+        runCatching { ServerStore.move(id, targetId) }
+            .onFailure { context.logError("Could not reorder the servers: ${it.message}") }
+    }
+
     private fun addServer() = context.startScreen(ServerEditorScreen(context, serverId = null))
 
     private fun browseFiles(server: SshServer) = context.startScreen(SftpScreen(context, server))
@@ -113,7 +122,29 @@ class ServersScreen(private val context: ExtensionContext) : SshScreen() {
                     onClick = { addServer() },
                 )
             } else {
-                PreferenceGroup { servers.forEach { server -> key(server.id) { ServerRow(server) } } }
+                val reorderState = rememberReorderState<SshServer>(dragAfterLongPress = true)
+
+                ReorderContainer(state = reorderState) {
+                    PreferenceGroup {
+                        servers.forEach { server ->
+                            key(server.id) {
+                                ReorderableItem(
+                                    state = reorderState,
+                                    key = server.id,
+                                    data = server,
+                                    onDragEnter = { dragged -> move(dragged.data.id, server.id) },
+                                    draggableContent = {
+                                        Surface(shape = MaterialTheme.shapes.large, tonalElevation = 3.dp) {
+                                            ServerRow(server)
+                                        }
+                                    },
+                                ) {
+                                    ServerRow(server)
+                                }
+                            }
+                        }
+                    }
+                }
 
                 Spacer(Modifier.height(72.dp))
             }

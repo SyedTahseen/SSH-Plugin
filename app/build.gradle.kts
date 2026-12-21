@@ -65,6 +65,7 @@ kotlin { jvmToolchain(21) }
 
 dependencies {
     compileOnly(files("libs/sdk.jar"))
+    compileOnly("com.mohamedrejeb.dnd:compose-dnd:0.4.0")
 
     implementation("com.github.mwiede:jsch:2.27.7")
     implementation("org.bouncycastle:bcprov-jdk18on:1.83")

@@ -2,7 +2,7 @@
   "id": "com.rk.sshmanager",
   "name": "SSH Manager",
   "mainClass": "com.rk.sshmanager.SshManagerPlugin",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Termius-style SSH server manager for Xed-Editor. Save servers with a password or key and open them in the terminal with one tap, and manage their files over SFTP. Works on stock Xed, no patch needed.",
   "author": {
     "displayName": "Syed Tahseen",

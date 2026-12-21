@@ -64,6 +64,18 @@ object ServerStore {
         if (index >= 0) servers[index] = server else servers.add(server)
     }
 
+    fun move(id: String, targetId: String) {
+        val updated = servers.toMutableList()
+        val from = updated.indexOfFirst { it.id == id }
+        val to = updated.indexOfFirst { it.id == targetId }
+        if (from < 0 || to < 0 || from == to) return
+        updated.add(to, updated.removeAt(from))
+
+        persist(updated)
+
+        servers.add(to, servers.removeAt(from))
+    }
+
     fun delete(id: String) {
         val updated = servers.filterNot { it.id == id }
         persist(updated)
