@@ -12,9 +12,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -91,7 +98,6 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
         var passphrase by remember { mutableStateOf(existing?.passphrase ?: "") }
         var tags by remember { mutableStateOf(existing?.tags ?: emptyList()) }
         var newTag by remember { mutableStateOf("") }
-        val savedTags = remember { ServerStore.allTags() }
         var showSecrets by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
 
@@ -103,13 +109,11 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
         }
 
         fun addTags() {
-            val known = savedTags + tags
             val typed =
                 newTag
                     .split(',')
                     .map { it.trim().removePrefix("#").trim() }
                     .filter { it.isNotEmpty() }
-                    .map { tag -> known.firstOrNull { it.equals(tag, ignoreCase = true) } ?: tag }
             tags = (tags + typed).distinctBy { it.lowercase() }
             newTag = ""
         }
@@ -178,9 +182,8 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
 
             PreferenceGroup(heading = "Tags") {
                 TagPicker(
-                    options = (savedTags + tags).distinctBy { it.lowercase() },
-                    selected = tags,
-                    onToggle = { tag -> tags = if (tag in tags) tags - tag else tags + tag },
+                    tags = tags,
+                    onRemove = { tag -> tags = tags - tag },
                     newTag = newTag,
                     onNewTagChange = { newTag = it },
                     onAdd = { addTags() },
@@ -266,9 +269,8 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun TagPicker(
-        options: List<String>,
-        selected: List<String>,
-        onToggle: (String) -> Unit,
+        tags: List<String>,
+        onRemove: (String) -> Unit,
         newTag: String,
         onNewTagChange: (String) -> Unit,
         onAdd: () -> Unit,
@@ -277,13 +279,21 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (options.isNotEmpty()) {
+            if (tags.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    options.forEach { tag ->
-                        FilterChip(
-                            selected = tag in selected,
-                            onClick = { onToggle(tag) },
+                    tags.forEach { tag ->
+                        InputChip(
+                            selected = false,
+                            onClick = { onRemove(tag) },
                             label = { Text(tag) },
+                            shape = CircleShape,
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Outlined.Close,
+                                    contentDescription = "Remove $tag",
+                                    modifier = Modifier.size(InputChipDefaults.IconSize),
+                                )
+                            },
                         )
                     }
                 }

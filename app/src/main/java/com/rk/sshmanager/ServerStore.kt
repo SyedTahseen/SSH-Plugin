@@ -51,9 +51,6 @@ object ServerStore {
     fun nameTaken(name: String, exceptId: String?): Boolean =
         servers.any { it.name.equals(name, ignoreCase = true) && it.id != exceptId }
 
-    fun allTags(): List<String> =
-        servers.flatMap { it.tags }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
-
     fun upsert(edited: SshServer) {
         val old = get(edited.id)?.takeIf { it.keyPath == edited.keyPath }
         val server = withKeyCopy(edited.copy(keyFileCopy = old?.keyFileCopy.orEmpty()))
