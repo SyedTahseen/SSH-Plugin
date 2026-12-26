@@ -7,9 +7,12 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -85,6 +89,9 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
         var keyText by remember { mutableStateOf(existing?.keyText ?: "") }
         var keyPath by remember { mutableStateOf(existing?.keyPath ?: "") }
         var passphrase by remember { mutableStateOf(existing?.passphrase ?: "") }
+        var tags by remember { mutableStateOf(existing?.tags ?: emptyList()) }
+        var newTag by remember { mutableStateOf("") }
+        val savedTags = remember { ServerStore.allTags() }
         var showSecrets by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
 
@@ -95,7 +102,21 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
             }
         }
 
+        fun addTags() {
+            val known = savedTags + tags
+            val typed =
+                newTag
+                    .split(',')
+                    .map { it.trim().removePrefix("#").trim() }
+                    .filter { it.isNotEmpty() }
+                    .map { tag -> known.firstOrNull { it.equals(tag, ignoreCase = true) } ?: tag }
+            tags = (tags + typed).distinctBy { it.lowercase() }
+            newTag = ""
+        }
+
         fun save() {
+            addTags()
+
             val trimmedName = name.trim()
             val trimmedHost = hostName.trim()
             val trimmedUser = username.trim()
@@ -131,6 +152,7 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
                     keyText = if (auth == AuthType.KEY) keyText else "",
                     keyPath = if (auth == AuthType.KEY) keyPath.trim() else "",
                     passphrase = if (auth == AuthType.KEY) passphrase else "",
+                    tags = tags,
                 )
 
             runCatching { ServerStore.upsert(server) }
@@ -152,6 +174,17 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
                     Field(port, { port = it }, HostRes.string("port_number", "Port"), number = true)
                     Field(username, { username = it }, S.username, placeholder = "root")
                 }
+            }
+
+            PreferenceGroup(heading = "Tags") {
+                TagPicker(
+                    options = (savedTags + tags).distinctBy { it.lowercase() },
+                    selected = tags,
+                    onToggle = { tag -> tags = if (tag in tags) tags - tag else tags + tag },
+                    newTag = newTag,
+                    onNewTagChange = { newTag = it },
+                    onAdd = { addTags() },
+                )
             }
 
             PreferenceGroup(heading = "Authentication") {
@@ -227,6 +260,49 @@ class ServerEditorScreen(private val context: ExtensionContext, private val serv
                     modifier = Modifier.padding(horizontal = 32.dp),
                 )
             }
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun TagPicker(
+        options: List<String>,
+        selected: List<String>,
+        onToggle: (String) -> Unit,
+        newTag: String,
+        onNewTagChange: (String) -> Unit,
+        onAdd: () -> Unit,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (options.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    options.forEach { tag ->
+                        FilterChip(
+                            selected = tag in selected,
+                            onClick = { onToggle(tag) },
+                            label = { Text(tag) },
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = newTag,
+                onValueChange = onNewTagChange,
+                label = { Text("New tag") },
+                placeholder = { Text("production, web") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onAdd() }),
+                trailingIcon = {
+                    TextButton(onClick = onAdd, enabled = newTag.isNotBlank()) {
+                        Text(HostRes.string("add", "Add"))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 

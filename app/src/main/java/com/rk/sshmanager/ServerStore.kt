@@ -51,6 +51,9 @@ object ServerStore {
     fun nameTaken(name: String, exceptId: String?): Boolean =
         servers.any { it.name.equals(name, ignoreCase = true) && it.id != exceptId }
 
+    fun allTags(): List<String> =
+        servers.flatMap { it.tags }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+
     fun upsert(edited: SshServer) {
         val old = get(edited.id)?.takeIf { it.keyPath == edited.keyPath }
         val server = withKeyCopy(edited.copy(keyFileCopy = old?.keyFileCopy.orEmpty()))
@@ -103,6 +106,7 @@ object ServerStore {
                     put("keyText", s.keyText)
                     put("passphrase", s.passphrase)
                     put("keyFileCopy", s.keyFileCopy)
+                    put("tags", JSONArray(s.tags))
                 }
             )
         }
@@ -133,6 +137,10 @@ object ServerStore {
                         keyText = secret("keyText", "keyEnc"),
                         passphrase = secret("passphrase", "passphraseEnc"),
                         keyFileCopy = o.optString("keyFileCopy"),
+                        tags =
+                            o.optJSONArray("tags")
+                                ?.let { list -> (0 until list.length()).map { list.getString(it) } }
+                                .orEmpty(),
                     )
                 }
                 .getOrNull()

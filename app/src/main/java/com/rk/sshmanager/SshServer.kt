@@ -19,6 +19,7 @@ data class SshServer(
     val keyPath: String = "",
     val passphrase: String = "",
     val keyFileCopy: String = "",
+    val tags: List<String> = emptyList(),
 ) {
     val sessionId: String
         get() = "ssh: $name"
