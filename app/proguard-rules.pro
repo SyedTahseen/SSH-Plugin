@@ -1,3 +1,5 @@
+-dontobfuscate
+
 -keep class com.rk.sshmanager.SshManagerPlugin { *; }
 -keep class com.jcraft.jsch.** { *; }
 -keepnames class org.bouncycastle.** { *; }
